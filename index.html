@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>웹 점과 선 (땅따먹기) 게임</title>
+    <style>
+        body {
+            font-family: 'Pretendard', 'Malgun Gothic', sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background-color: #f4f4f9;
+            margin: 0;
+            padding: 20px;
+            color: #333;
+        }
+
+        h1 {
+            margin-top: 0;
+            color: #2c3e50;
+        }
+
+        .controls {
+            background: white;
+            padding: 15px 25px;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+            display: flex;
+            gap: 20px;
+            align-items: center;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        .control-group {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        select, button {
+            padding: 8px 12px;
+            font-size: 16px;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+        }
+
+        button {
+            background-color: #9b59b6;
+            color: white;
+            border: none;
+            cursor: pointer;
+            font-weight: bold;
+            transition: background 0.3s;
+        }
+
+        button:hover {
+            background-color: #8e44ad;
+        }
+
+        #scoreboard {
+            font-size: 18px;
+            font-weight: bold;
+            margin-bottom: 10px;
+            display: flex;
+            gap: 30px;
+        }
+
+        .score-box {
+            padding: 5px 15px;
+            border-radius: 5px;
+            background: white;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            transition: transform 0.2s;
+        }
+        
+        .score-box.active {
+            transform: scale(1.1);
+            border: 2px solid #333;
+        }
+
+        .score-indicator {
+            width: 16px;
+            height: 16px;
+            display: inline-block;
+            border-radius: 3px;
+        }
+
+        .score-indicator.p1 { background-color: #e74c3c; } /* 빨강 */
+        .score-indicator.p2 { background-color: #3498db; } /* 파랑 */
+
+        #status {
+            font-size: 20px;
+            font-weight: bold;
+            margin-bottom: 15px;
+            height: 24px;
+        }
+
+        #board-container {
+            background-color: #fff;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 2px 4px 15px rgba(0,0,0,0.2);
+        }
+
+        /* 바둑판(그리드) 설정 */
+        #board {
+            display: grid;
+            gap: 0;
+            background-color: #fff;
+            user-select: none;
+        }
+
+        .dot {
+            background-color: #2c3e50;
+            border-radius: 50%;
+            width: 100%;
+            height: 100%;
+            box-shadow: 1px 1px 2px rgba(0,0,0,0.3);
+        }
+
+        .line {
+            background-color: #ecf0f1;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+
+        .line.horizontal {
+            width: 100%;
+            height: 100%;
+        }
+
+        .line.vertical {
+            width: 100%;
+            height: 100%;
+        }
+
+        /* 선에 마우스를 올렸을 때 힌트 */
+        .line:not(.drawn):hover {
+            background-color: #bdc3c7;
+        }
+
+        /* 그려진 선 색상 */
+        .line.drawn.p1 { background-color: #e74c3c; cursor: default; }
+        .line.drawn.p2 { background-color: #3498db; cursor: default; }
+
+        /* 사각형(상자) 영역 */
+        .box {
+            background-color: transparent;
+            transition: background-color 0.3s, transform 0.3s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            font-weight: bold;
+            color: white;
+        }
+
+        .box.captured.p1 { 
+            background-color: rgba(231, 76, 60, 0.5); 
+        }
+        .box.captured.p2 { 
+            background-color: rgba(52, 152, 219, 0.5); 
+        }
+
+    </style>
+</head>
+<body>
+
+    <h1>웹 땅따먹기 (점과 선)</h1>
+
+    <div class="controls">
+        <div class="control-group">
+            <label for="mode">모드:</label>
+            <select id="mode" onchange="toggleAILevel()">
+                <option value="pve">플레이어 vs AI</option>
+                <option value="pvp">플레이어 vs 플레이어</option>
+            </select>
+        </div>
+        <div class="control-group" id="ai-level-group">
+            <label for="ai-level">AI 난이도 (1~10):</label>
+            <select id="ai-level">
+                <option value="1">1 (매우 쉬움)</option>
+                <option value="2">2</option>
+                <option value="3">3</option>
+                <option value="4">4</option>
+                <option value="5" selected>5 (보통)</option>
+                <option value="6">6</option>
+                <option value="7">7</option>
+                <option value="8">8</option>
+                <option value="9">9</option>
+                <option value="10">10 (매우 어려움)</option>
+            </select>
+        </div>
+        <button onclick="startGame()">새 게임 시작</button>
+    </div>
+
+    <div id="scoreboard">
+        <div class="score-box" id="sb-p1">
+            <span class="score-indicator p1"></span> 1P (빨강): <span id="score-p1">0</span>
+        </div>
+        <div class="score-box" id="sb-p2">
+            <span class="score-indicator p2"></span> 2P (파랑): <span id="score-p2">0</span>
+        </div>
+    </div>
+
+    <div id="status">게임을 시작해주세요!</div>
+
+    <div id="board-container">
+        <div id="board"></div>
+    </div>
+
+    <script>
+        // 보드 크기 (상자 개수 기준: 5x5)
+        const ROWS = 5; 
+        const COLS = 5; 
+        
+        // UI 크기 설정
+        const DOT_SIZE = 12; // 픽셀
+        const LINE_LENGTH = 50; // 픽셀
+
+        let hLines = []; // 가로선 상태 [ROWS+1][COLS]
+        let vLines = []; // 세로선 상태 [ROWS][COLS+1]
+        let boxes = [];  // 상자 점령 상태 [ROWS][COLS]
+        
+        let currentPlayer = 1; // 1: P1(Red), 2: P2(Blue)
+        let scores = { 1: 0, 2: 0 };
+        let isGameActive = false;
+        let isAITurn = false;
+        let mode = 'pve';
+        let aiLevel = 5;
+
+        const boardElement = document.getElementById('board');
+        const statusElement = document.getElementById('status');
+        const scoreP1El = document.getElementById('score-p1');
+        const scoreP2El = document.getElementById('score-p2');
+        const sbP1 = document.getElementById('sb-p1');
+        const sbP2 = document.getElementById('sb-p2');
+
+        function toggleAILevel() {
+            const modeSelect = document.getElementById('mode').value;
+            document.getElementById('ai-level-group').style.display = (modeSelect === 'pve') ? 'flex' : 'none';
+        }
+
+        // 보드판 UI 생성 (CSS Grid 활용)
+        function initBoardUI() {
+            boardElement.innerHTML = '';
+            
+            // Grid 템플릿 생성 (점-선-점-선... 구조)
+            let colTemplate = '';
+            for(let i=0; i<COLS; i++) colTemplate += `${DOT_SIZE}px ${LINE_LENGTH}px `;
+            colTemplate += `${DOT_SIZE}px`;
+            
+            let rowTemplate = '';
+            for(let i=0; i<ROWS; i++) rowTemplate += `${DOT_SIZE}px ${LINE_LENGTH}px `;
+            rowTemplate += `${DOT_SIZE}px`;
+
+            boardElement.style.gridTemplateColumns = colTemplate;
+            boardElement.style.gridTemplateRows = rowTemplate;
+
+            // DOM 요소 생성
+            for (let r = 0; r <= ROWS * 2; r++) {
+                for (let c = 0; c <= COLS * 2; c++) {
+                    const el = document.createElement('div');
+                    
+                    if (r % 2 === 0 && c % 2 === 0) {
+                        // 점 (교차로)
+                        el.className = 'dot';
+                    } else if (r % 2 === 0 && c % 2 !== 0) {
+                        // 가로 선
+                        el.className = 'line horizontal';
+                        const hRow = r / 2;
+                        const hCol = Math.floor(c / 2);
+                        el.dataset.type = 'h';
+                        el.dataset.r = hRow;
+                        el.dataset.c = hCol;
+                        el.id = `h-${hRow}-${hCol}`;
+                        el.addEventListener('click', handleLineClick);
+                    } else if (r % 2 !== 0 && c % 2 === 0) {
+                        // 세로 선
+                        el.className = 'line vertical';
+                        const vRow = Math.floor(r / 2);
+                        const vCol = c / 2;
+                        el.dataset.type = 'v';
+                        el.dataset.r = vRow;
+                        el.dataset.c = vCol;
+                        el.id = `v-${vRow}-${vCol}`;
+                        el.addEventListener('click', handleLineClick);
+                    } else {
+                        // 상자 영역
+                        el.className = 'box';
+                        const boxRow = Math.floor(r / 2);
+                        const boxCol = Math.floor(c / 2);
+                        el.id = `box-${boxRow}-${boxCol}`;
+                    }
+                    boardElement.appendChild(el);
+                }
+            }
+        }
+
+        function startGame() {
+            // 데이터 초기화
+            hLines = Array(ROWS + 1).fill(null).map(() => Array(COLS).fill(0));
+            vLines = Array(ROWS).fill(null).map(() => Array(COLS + 1).fill(0));
+            boxes = Array(ROWS).fill(null).map(() => Array(COLS).fill(0));
+            
+            scores = { 1: 0, 2: 0 };
+            currentPlayer = 1;
+            isGameActive = true;
+            isAITurn = false;
+            mode = document.getElementById('mode').value;
+            aiLevel = parseInt(document.getElementById('ai-level').value);
+            
+            initBoardUI();
+            updateScores();
+            updateStatusText();
+        }
+
+        // 선 클릭 처리
+        function handleLineClick(e) {
+            if (!isGameActive || isAITurn) return;
+
+            const type = e.target.dataset.type;
+            const r = parseInt(e.target.dataset.r);
+            const c = parseInt(e.target.dataset.c);
+
+            processMove(type, r, c);
+        }
+
+        // 선 긋기 메인 로직
+        function processMove(type, r, c) {
+            // 이미 그어진 선이면 무시
+            if (type === 'h' && hLines[r][c] !== 0) return;
+            if (type === 'v' && vLines[r][c] !== 0) return;
+
+            // 데이터 업데이트
+            if (type === 'h') hLines[r][c] = currentPlayer;
+            if (type === 'v') vLines[r][c] = currentPlayer;
+
+            // UI 업데이트
+            const lineEl = document.getElementById(`${type}-${r}-${c}`);
+            lineEl.classList.add('drawn', currentPlayer === 1 ? 'p1' : 'p2');
+
+            // 박스 완성 여부 확인
+            const capturedBoxes = checkCapturedBoxes(type, r, c);
+            
+            if (capturedBoxes > 0) {
+                // 박스를 먹었으면 점수 증가, 턴은 유지
+                scores[currentPlayer] += capturedBoxes;
+                updateScores();
+                
+                // 게임 종료 확인
+                if (scores[1] + scores[2] === ROWS * COLS) {
+                    endGame();
+                    return;
+                }
+                
+                // AI 모드이고 AI 턴이면 연속해서 착수
+                if (mode === 'pve' && currentPlayer === 2 && isGameActive) {
+                    setTimeout(makeAIMove, 600);
+                }
+            } else {
+                // 박스를 못 먹었으면 턴 넘기기
+                currentPlayer = currentPlayer === 1 ? 2 : 1;
+                updateStatusText();
+
+                if (mode === 'pve' && currentPlayer === 2 && isGameActive) {
+                    isAITurn = true;
+                    setTimeout(makeAIMove, 600);
+                }
+            }
+        }
+
+        // 해당 선 주변의 박스가 완성되었는지 확인
+        function checkCapturedBoxes(type, r, c) {
+            let captured = 0;
+
+            if (type === 'h') {
+                // 위쪽 박스 확인
+                if (r > 0) {
+                    if (hLines[r-1][c] && vLines[r-1][c] && vLines[r-1][c+1] && hLines[r][c]) {
+                        captureBox(r-1, c);
+                        captured++;
+                    }
+                }
+                // 아래쪽 박스 확인
+                if (r < ROWS) {
+                    if (hLines[r][c] && vLines[r][c] && vLines[r][c+1] && hLines[r+1][c]) {
+                        captureBox(r, c);
+                        captured++;
+                    }
+                }
+            } else if (type === 'v') {
+                // 왼쪽 박스 확인
+                if (c > 0) {
+                    if (hLines[r][c-1] && vLines[r][c-1] && hLines[r+1][c-1] && vLines[r][c]) {
+                        captureBox(r, c-1);
+                        captured++;
+                    }
+                }
+                // 오른쪽 박스 확인
+                if (c < COLS) {
+                    if (hLines[r][c] && vLines[r][c] && hLines[r+1][c] && vLines[r][c+1]) {
+                        captureBox(r, c);
+                        captured++;
+                    }
+                }
+            }
+            return captured;
+        }
+
+        // 박스 점령 처리 UI
+        function captureBox(r, c) {
+            boxes[r][c] = currentPlayer;
+            const boxEl = document.getElementById(`box-${r}-${c}`);
+            boxEl.classList.add('captured', currentPlayer === 1 ? 'p1' : 'p2');
+            boxEl.innerText = currentPlayer === 1 ? 'P1' : 'P2';
+        }
+
+        /* ---------------- AI 로직 구현부 ---------------- */
+        
+        // 특정 박스의 그어진 선의 개수 반환
+        function getBoxLinesCount(r, c) {
+            let count = 0;
+            if (hLines[r][c]) count++;
+            if (hLines[r+1][c]) count++;
+            if (vLines[r][c]) count++;
+            if (vLines[r][c+1]) count++;
+            return count;
+        }
+
+        // 특정 선을 그었을 때의 가치 평가
+        function evaluateLine(type, r, c) {
+            let score = 0;
+            let completesBox = false;
+            let createsDanger = false; // 상대방에게 박스를 헌납할 위험 (선 3개짜리 박스 생성)
+
+            if (type === 'h') {
+                if (r > 0) {
+                    let currentLines = getBoxLinesCount(r-1, c);
+                    if (currentLines === 3) completesBox = true;
+                    if (currentLines === 2) createsDanger = true;
+                }
+                if (r < ROWS) {
+                    let currentLines = getBoxLinesCount(r, c);
+                    if (currentLines === 3) completesBox = true;
+                    if (currentLines === 2) createsDanger = true;
+                }
+            } else if (type === 'v') {
+                if (c > 0) {
+                    let currentLines = getBoxLinesCount(r, c-1);
+                    if (currentLines === 3) completesBox = true;
+                    if (currentLines === 2) createsDanger = true;
+                }
+                if (c < COLS) {
+                    let currentLines = getBoxLinesCount(r, c);
+                    if (currentLines === 3) completesBox = true;
+                    if (currentLines === 2) createsDanger = true;
+                }
+            }
+
+            // 우선순위 부여 로직
+            if (completesBox) return 1000; // 최우선: 무조건 먹는다
+            if (!createsDanger) return 10; // 차선: 상대에게 점수를 주지 않는 안전한 수
+            return -100; // 최악: 상대방이 바로 먹을 수 있게 만들어 줌
+        }
+
+        function makeAIMove() {
+            if (!isGameActive) return;
+
+            let availableMoves = [];
+
+            // 모든 빈 선 수집 및 평가
+            for (let r = 0; r <= ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    if (hLines[r][c] === 0) {
+                        availableMoves.push({ type: 'h', r, c, score: evaluateLine('h', r, c) });
+                    }
+                }
+            }
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c <= COLS; c++) {
+                    if (vLines[r][c] === 0) {
+                        availableMoves.push({ type: 'v', r, c, score: evaluateLine('v', r, c) });
+                    }
+                }
+            }
+
+            if (availableMoves.length === 0) return;
+
+            // 점수 내림차순 정렬
+            availableMoves.sort((a, b) => b.score - a.score);
+
+            let bestMove = availableMoves[0];
+
+            // 난이도에 따른 '실수' 부여 (상대방에게 박스를 헌납하거나, 먹을 수 있는 걸 놓침)
+            let mistakeChance = (10 - aiLevel) * 0.08; // 레벨 10: 0% 실수, 레벨 1: 약 72%
+            
+            // 만약 최고 점수가 1000점(박스 획득)인데 실수확률에 걸린다면, 두 번째/세 번째 수를 둠
+            if (Math.random() < mistakeChance && availableMoves.length > 2) {
+                // 상위 몇 개의 수 중에서 랜덤하게 선택하여 치명적인 실수를 유도
+                let poolSize = Math.min(availableMoves.length, 3 + (10 - aiLevel));
+                let randomIndex = Math.floor(Math.random() * poolSize);
+                bestMove = availableMoves[randomIndex];
+            } else {
+                // 가장 좋은 점수들이 여러 개면(예: 안전한 수가 여러 개) 그 중 무작위 선택
+                let topScore = availableMoves[0].score;
+                let topMoves = availableMoves.filter(m => m.score === topScore);
+                bestMove = topMoves[Math.floor(Math.random() * topMoves.length)];
+            }
+
+            processMove(bestMove.type, bestMove.r, bestMove.c);
+            
+            // 박스를 완성하지 못해 턴이 P1으로 넘어갔다면 AI 턴 종료 플래그 변경
+            if (currentPlayer === 1) {
+                isAITurn = false;
+            }
+        }
+
+        // 상태창 업데이트
+        function updateScores() {
+            scoreP1El.innerText = scores[1];
+            scoreP2El.innerText = scores[2];
+
+            if (currentPlayer === 1) {
+                sbP1.classList.add('active');
+                sbP2.classList.remove('active');
+            } else {
+                sbP1.classList.remove('active');
+                sbP2.classList.add('active');
+            }
+        }
+
+        function updateStatusText() {
+            updateScores(); // 하이라이트 변경을 위해 호출
+            const colorStr = currentPlayer === 1 ? '1P (빨강)' : '2P (파랑 AI)';
+            const finalStr = currentPlayer === 1 ? '1P (빨강)' : (mode === 'pve' ? '2P (파랑 AI)' : '2P (파랑)');
+            
+            statusElement.innerText = `현재 차례: ${finalStr}`;
+            statusElement.style.color = currentPlayer === 1 ? '#c0392b' : '#2980b9';
+        }
+
+        function endGame() {
+            isGameActive = false;
+            
+            let resultText = "";
+            if (scores[1] > scores[2]) resultText = "게임 종료! 1P(빨강) 승리! 🎉";
+            else if (scores[2] > scores[1]) resultText = (mode === 'pve') ? "게임 종료! AI(파랑) 승리! 🤖" : "게임 종료! 2P(파랑) 승리! 🎉";
+            else resultText = "게임 종료! 무승부입니다.";
+
+            statusElement.innerText = resultText;
+            statusElement.style.color = '#27ae60';
+            
+            sbP1.classList.remove('active');
+            sbP2.classList.remove('active');
+        }
+
+        // 초기 시작
+        initBoardUI();
+
+    </script>
+</body>
+</html>
